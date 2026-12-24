@@ -10,3 +10,10 @@
 .shift-table select[data-shift="夜勤"] { background: #e4e5f8; color: #333566; }
 .shift-table select[data-shift="休み"] { background: #edf0ed; }
 .shift-table select[data-shift="早番"], .shift-table select[data-shift="遅番"] { background: #fff2d9; }
+
+.billing-tabs { flex-wrap: wrap; margin-bottom: 1rem; }
+.billing-tabs button[aria-pressed="true"] { background: #245745; color: white; }
+.billing-scroll { overflow-x: auto; }
+.billing-scroll :is(th, td) { min-width: 6em; }
+.billing-steps { padding-inline-start: 2rem; }
+.billing-steps li { padding: .35rem 0; }
