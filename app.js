@@ -137,7 +137,7 @@ function shiftPage() {
     shiftGrid() + '</div></section>';
 }
 
-const billingTabs = ['ダッシュボード', '利用者別集計', '請求前チェック', '返戻・過誤台帳', '加算チェック'];
+const billingTabs = ['ダッシュボード・集計', '台帳・加算'];
 const billingStatuses = ['未対応', '修正中', '再請求済み'];
 const billingServices = ['施設介護サービス', '短期入所生活介護'];
 const billingActuals = [24120, 22800, 19600, 25640, 20400, 23780, 21200, 18400].map((units, i) => ({
@@ -146,11 +146,6 @@ const billingActuals = [24120, 22800, 19600, 25640, 20400, 23780, 21200, 18400].
   service: billingServices[i < 6 ? 0 : 1],
   units,
   share: [1, 1, 2, 1, 3, 1, 2, 3][i]
-}));
-const billingDetails = billingActuals.filter(item => item.id !== 7).map(item => ({
-  ...item,
-  units: item.units + (item.id === 3 ? 240 : 0),
-  service: item.id === 8 ? billingServices[0] : item.service
 }));
 const billingCases = [
   { id: 'returned-02', type: '返戻', user: 2, reason: '被保険者情報の記載に不一致', status: '未対応' },
@@ -173,12 +168,14 @@ function billingCalendar(now = new Date()) {
 }
 
 function billingPage() {
-  const screens = [billingDashboard, billingSummary, billingChecks, billingLedger, billingAdditions];
+  const content = billingTab === 0
+    ? billingDashboard() + billingSummary() + billingChecks()
+    : billingLedger() + billingAdditions();
   return '<p class="muted">サンプルデータ・デモ環境。金額と要件は操作例です。</p>' +
     '<div class="toolbar billing-tabs" aria-label="介護報酬請求の画面">' +
     billingTabs.map((title, i) => '<button aria-pressed="' + (i === billingTab) +
       '" onclick="billingTab=' + i + ';render()">' + title + '</button>').join('') +
-    '</div>' + screens[billingTab]();
+    '</div>' + content;
 }
 
 function billingDashboard() {
@@ -219,23 +216,14 @@ function billingSummary() {
 }
 
 function billingChecks() {
-  const details = new Map(billingDetails.map(item => [item.id, item]));
-  const missing = billingActuals.filter(item => !details.has(item.id));
-  const warnings = billingActuals.flatMap(item => {
-    const detail = details.get(item.id);
-    if (!detail) return [];
-    const differences = [];
-    if (item.units !== detail.units) differences.push('単位数：実績 ' + money(item.units) + '／明細 ' + money(detail.units));
-    if (item.service !== detail.service) differences.push('サービス種類：実績 ' + item.service + '／明細 ' + detail.service);
-    return differences.length ? [[item.name, differences.join('、')]] : [];
-  });
-  return '<section><h2>実績と請求明細の突合</h2><div class="cards">' +
-    card('突合一致', (billingActuals.length - missing.length - warnings.length) + '件') +
-    card('請求漏れ', missing.length + '件') + card('明細の要確認', warnings.length + '件') +
-    '</div><h3 class="warn">請求漏れ</h3><div class="billing-scroll">' +
-    table(['利用者', '実績サービス', '実績単位数'], missing.map(item => [item.name, item.service, money(item.units)])) +
-    '</div><h3 class="warn">内容の確認が要る明細</h3><div class="billing-scroll">' +
-    table(['利用者', '確認内容'], warnings) + '</div></section>';
+  return '<section><h2>請求前チェックのサンプル</h2>' +
+    '<h3 class="warn">請求漏れ（1件）</h3><div class="billing-scroll">' +
+    table(['利用者', '確認内容'], [['サンプル利用者07', '短期入所生活介護の実績が明細にありません。']]) +
+    '</div><h3 class="warn">内容の確認が要る明細（2件）</h3><div class="billing-scroll">' +
+    table(['利用者', '確認内容'], [
+      ['サンプル利用者03', '単位数が一致しません。実績 19,600単位／明細 19,840単位'],
+      ['サンプル利用者08', 'サービス種類が一致しません。実績は短期入所生活介護、明細は施設介護サービスです。']
+    ]) + '</div></section>';
 }
 
 function changeBillingStatus(id, value) {
