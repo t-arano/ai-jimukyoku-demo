@@ -1,5 +1,5 @@
 const orgs=['サンプル法人A','サンプル法人B','サンプル法人C'],roles=['管理者','経理担当','現場担当','請求担当','事務局'];
-const pages=['ホーム','予算管理','利用実績','請求前チェック','会議・議事録','共有資料','AIアシスタント'];
+const pages=['ホーム','勤務シフト','予算管理','利用実績','請求前チェック','会議・議事録','共有資料','AIアシスタント'];
 const app=document.querySelector('#app'), esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const read=(key,fallback)=>{try{return JSON.parse(localStorage.getItem(key))??fallback}catch{return fallback}};
 const write=(key,v)=>localStorage.setItem(key,JSON.stringify(v));
@@ -14,7 +14,7 @@ function allowed(){return pages.filter(p=>{if(p==='予算管理')return session.
 function login(){session=null;app.innerHTML='<section class="login"><span class="badge">サンプルデータ・デモ環境</span><h1>AI事務局</h1><p class="muted">法人と役割を選択して、業務を開始します。</p><form onsubmit="enter(event)"><label>法人<select id="org">'+options(orgs)+'</select></label><label>役割<select id="role">'+options(roles)+'</select></label><button class="primary">ログイン</button></form></section>'}
 function enter(e){e.preventDefault();session={org:document.querySelector('#org').value,role:document.querySelector('#role').value};page='ホーム';draft=[];decisions=[];memo='';facility=account='すべて';render()}
 function go(p){if(allowed().includes(p)){page=p;render()}}
-function render(){app.innerHTML='<aside><h2>AI事務局</h2><nav>'+allowed().map(p=>'<button class="'+(p===page?'active':'')+'" onclick="go(\''+p+'\')">'+p+'</button>').join('')+'</nav><footer><small>サンプルデータ専用</small><br>'+esc(session.org)+'<br>'+esc(session.role)+'</footer></aside><main><header><div><span class="muted">'+esc(session.org)+' / '+esc(session.role)+'</span><h1>'+page+'</h1></div><div class="toolbar"><span class="badge">デモ環境</span><button onclick="login()">法人・役割切替</button></div></header><div id="content"></div></main>';document.querySelector('#content').innerHTML=({ 'ホーム':home,'予算管理':budget,'利用実績':attendance,'請求前チェック':checks,'会議・議事録':meeting,'AIアシスタント':meeting,'共有資料':documents})[page]()}
+function render(){app.innerHTML='<aside><h2>AI事務局</h2><nav>'+allowed().map(p=>'<button class="'+(p===page?'active':'')+'" onclick="go(\''+p+'\')">'+p+'</button>').join('')+'</nav><footer><small>サンプルデータ専用</small><br>'+esc(session.org)+'<br>'+esc(session.role)+'</footer></aside><main><header><div><span class="muted">'+esc(session.org)+' / '+esc(session.role)+'</span><h1>'+page+'</h1></div><div class="toolbar"><span class="badge">デモ環境</span><button onclick="login()">法人・役割切替</button></div></header><div id="content"></div></main>';document.querySelector('#content').innerHTML=({ 'ホーム':home,'勤務シフト':shiftPage,'予算管理':budget,'利用実績':attendance,'請求前チェック':checks,'会議・議事録':meeting,'AIアシスタント':meeting,'共有資料':documents})[page]()}
 function tasks(){return get('tasks',[{title:'月次資料の確認',role:'事務局',due:'2026-12-21',status:'確認待ち'},{title:'業務実績の整理',role:session.org===orgs[0]?'経理担当':'請求担当',due:'2026-12-22',status:'進行中'}])}
 function home(){let ts=tasks().filter(t=>session.role==='管理者'||session.role==='事務局'||t.role===session.role);return '<h2>本日の業務</h2><div class="cards">'+card('担当業務',ts.length+' 件')+card('期限間近',ts.filter(t=>t.due<='2026-12-22'&&t.status!=='完了').length+' 件')+card('確認待ち',ts.filter(t=>t.status==='確認待ち').length+' 件')+card('新着のお知らせ','2 件')+'</div><section><h2>担当業務一覧</h2>'+table(['業務','担当','期限','進捗','共有先'],ts.map(t=>[esc(t.title),esc(t.role),esc(t.due),esc(t.status),esc(t.share||'法人内')]))+'</section><section><h2>3法人共通のお知らせ</h2><div class="notice">12月21日　3法人合同会議を開催します。</div><div class="notice">12月25日　月次業務資料の確認期限です。</div></section>'}
 function parseCSV(s){let rows=[],r=[],v='',q=false;for(let i=0;i<s.length;i++){let c=s[i];if(c==='"'){if(q&&s[i+1]==='"'){v+='"';i++}else q=!q}else if(c===','&&!q){r.push(v);v=''}else if(c==='\n'&&!q){r.push(v.replace(/\r$/,''));rows.push(r);r=[];v=''}else v+=c}if(v||r.length){r.push(v);rows.push(r)}if(q)throw Error('CSVの引用符を確認してください');return rows.filter(r=>r.some(Boolean))}
@@ -41,4 +41,100 @@ function meeting(){return '<section><h2>会議メモの整理</h2><p class="mute
 function generate(){let lines=memo.split(/\n+/).map(s=>s.trim()).filter(Boolean);decisions=lines.filter(s=>/決定|合意|承認/.test(s));draft=lines.filter(s=>!decisions.includes(s)).map(s=>{let org=orgs.find(o=>s.includes(o))||session.org,date=s.match(/\d{4}-\d{2}-\d{2}/)?.[0]||'';return {org,title:s.replace(org,'').replace(/^[:：\s]+/,'').replace(/期限\s*\d{4}-\d{2}-\d{2}/,'').trim(),role:'事務局',due:date,status:'未着手'}});render()}
 function registerTasks(){if(draft.some(d=>!d.title.trim()||!d.due)){alert('業務内容と期限を入力してください');return}for(let d of draft){let k='nanatsuboshi:'+d.org+':tasks',base=read(k,[{title:'月次資料の確認',role:'事務局',due:'2026-12-21',status:'確認待ち'},{title:'業務実績の整理',role:d.org===orgs[0]?'経理担当':'請求担当',due:'2026-12-22',status:'進行中'}]);write(k,[...base,{...d,share}])}draft=[];go('ホーム');alert('担当業務を登録しました')}
 function documents(){return '<section><h2>共有資料・ひな型</h2>'+table(['資料名','説明'],[['月次予算実績報告書','施設・勘定科目ごとの予算と実績の報告'],['利用実績一覧','月別の利用予定・出欠管理'],['請求前確認表','未入力・重複・必須項目の確認'],['合同会議議事録','決定事項と担当業務の整理']])+'</section>'}
+const shiftStaff = Array.from({ length: 10 }, (_, i) =>
+  'サンプル職員' + String(i + 1).padStart(2, '0'));
+const shiftTypes = ['未設定', '早番', '日勤', '遅番', '夜勤', '休み'];
+const shiftLabels = ['—', '早', '日', '遅', '夜', '休'];
+let shiftMonth = '2026-12';
+
+function shiftDates() {
+  const first = new Date(shiftMonth + '-01T00:00:00Z');
+  const dates = [];
+  for (const day = new Date(first); day.getUTCMonth() === first.getUTCMonth(); day.setUTCDate(day.getUTCDate() + 1)) {
+    dates.push(new Date(day));
+  }
+  return dates;
+}
+
+function shiftKey() {
+  return 'shifts:' + shiftMonth;
+}
+
+function shiftSchedule(dates) {
+  return get(shiftKey(), shiftStaff.map(() => dates.map(() => '未設定')));
+}
+
+function autoCreateShifts() {
+  const dates = shiftDates();
+  if (shiftSchedule(dates).some(row => row.some(value => value !== '未設定')) &&
+      !confirm('この月のシフトを自動作成した内容で置き換えますか？')) return;
+
+  // Five pairs rotate continuously, including across month boundaries.
+  const rotation = [
+    ['夜勤', '夜勤'], ['休み', '休み'], ['早番', '遅番'],
+    ['日勤', '日勤'], ['休み', '休み']
+  ];
+  const schedule = shiftStaff.map((_, worker) => dates.map(date => {
+    const days = Math.floor(date.getTime() / 86400000);
+    const slot = ((days + Math.floor(worker / 2)) % 5 + 5) % 5;
+    return rotation[slot][worker % 2];
+  }));
+  set(shiftKey(), schedule);
+  refreshShiftGrid();
+}
+
+function changeShiftMonth(value) {
+  if (!/^\d{4}-\d{2}$/.test(value) || !Number.isFinite(Date.parse(value + '-01'))) return;
+  shiftMonth = value;
+  refreshShiftGrid();
+}
+
+function changeShiftCell(input) {
+  const schedule = shiftSchedule(shiftDates());
+  const { worker, day } = input.dataset;
+  schedule[worker][day] = input.value;
+  set(shiftKey(), schedule);
+  const row = input.closest('tr');
+  row.querySelector('[data-night]').textContent = schedule[worker].filter(value => value === '夜勤').length;
+  row.querySelector('[data-work]').textContent = schedule[worker].filter(value => value !== '休み' && value !== '未設定').length;
+  input.dataset.shift = input.value;
+}
+
+function refreshShiftGrid() {
+  document.querySelector('#shift-grid').innerHTML = shiftGrid();
+}
+
+function shiftGrid() {
+  const dates = shiftDates();
+  const schedule = shiftSchedule(dates);
+  const headers = dates.map(date => '<th scope="col">' + date.getUTCDate() +
+    '<small>' + '日月火水木金土'[date.getUTCDay()] + '</small></th>').join('');
+  const rows = schedule.map((shifts, worker) => {
+    const cells = shifts.map((value, day) => {
+      const choices = shiftTypes.map((type, i) => '<option value="' + type + '"' +
+        (type === value ? ' selected' : '') + '>' + shiftLabels[i] + '</option>').join('');
+      return '<td><select aria-label="' + shiftStaff[worker] + ' ' + (day + 1) +
+        '日の勤務区分" data-worker="' + worker + '" data-day="' + day + '" data-shift="' +
+        esc(value) + '" onchange="changeShiftCell(this)">' + choices + '</select></td>';
+    }).join('');
+    const nights = shifts.filter(value => value === '夜勤').length;
+    const working = shifts.filter(value => value !== '休み' && value !== '未設定').length;
+    return '<tr><th scope="row">' + shiftStaff[worker] + '</th>' + cells +
+      '<td data-night>' + nights + '</td><td data-work>' + working + '</td></tr>';
+  }).join('');
+  return '<table class="shift-table"><thead><tr><th scope="col">介護職員</th>' + headers +
+    '<th scope="col">夜勤回数</th><th scope="col">勤務日数</th></tr></thead><tbody>' + rows + '</tbody></table>';
+}
+
+function shiftPage() {
+  return '<section class="shift-panel"><h2>月間勤務シフト表</h2><div class="toolbar">' +
+    '<label>対象月 <input type="month" min="0001-01" max="9999-12" value="' + shiftMonth +
+    '" onchange="changeShiftMonth(this.value)"></label>' +
+    '<button class="primary" onclick="autoCreateShifts()">自動作成</button></div>' +
+    '<p class="muted">早＝早番、日＝日勤、遅＝遅番、夜＝夜勤、休＝休み、—＝未設定</p>' +
+    '<p class="muted">各セルで勤務区分を変更できます。入力内容はこのブラウザに保存されます。</p>' +
+    '<div id="shift-grid" tabindex="0" role="region" aria-label="月間勤務シフト表">' +
+    shiftGrid() + '</div></section>';
+}
+
 login();
