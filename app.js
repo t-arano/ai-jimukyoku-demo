@@ -1,5 +1,5 @@
 const orgs=['サンプル法人A','サンプル法人B','サンプル法人C'],roles=['管理者','経理担当','現場担当','請求担当','事務局'];
-const pages=['ホーム','勤務シフト','予算管理','利用実績','請求前チェック','会議・議事録','共有資料','AIアシスタント'];
+const pages=['ホーム','勤務シフト','介護報酬請求','予算管理','利用実績','請求前チェック','会議・議事録','共有資料','AIアシスタント'];
 const app=document.querySelector('#app'), esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const read=(key,fallback)=>{try{return JSON.parse(localStorage.getItem(key))??fallback}catch{return fallback}};
 const write=(key,v)=>localStorage.setItem(key,JSON.stringify(v));
@@ -14,7 +14,7 @@ function allowed(){return pages.filter(p=>{if(p==='予算管理')return session.
 function login(){session=null;app.innerHTML='<section class="login"><span class="badge">サンプルデータ・デモ環境</span><h1>AI事務局</h1><p class="muted">法人と役割を選択して、業務を開始します。</p><form onsubmit="enter(event)"><label>法人<select id="org">'+options(orgs)+'</select></label><label>役割<select id="role">'+options(roles)+'</select></label><button class="primary">ログイン</button></form></section>'}
 function enter(e){e.preventDefault();session={org:document.querySelector('#org').value,role:document.querySelector('#role').value};page='ホーム';draft=[];decisions=[];memo='';facility=account='すべて';render()}
 function go(p){if(allowed().includes(p)){page=p;render()}}
-function render(){app.innerHTML='<aside><h2>AI事務局</h2><nav>'+allowed().map(p=>'<button class="'+(p===page?'active':'')+'" onclick="go(\''+p+'\')">'+p+'</button>').join('')+'</nav><footer><small>サンプルデータ専用</small><br>'+esc(session.org)+'<br>'+esc(session.role)+'</footer></aside><main><header><div><span class="muted">'+esc(session.org)+' / '+esc(session.role)+'</span><h1>'+page+'</h1></div><div class="toolbar"><span class="badge">デモ環境</span><button onclick="login()">法人・役割切替</button></div></header><div id="content"></div></main>';document.querySelector('#content').innerHTML=({ 'ホーム':home,'勤務シフト':shiftPage,'予算管理':budget,'利用実績':attendance,'請求前チェック':checks,'会議・議事録':meeting,'AIアシスタント':meeting,'共有資料':documents})[page]()}
+function render(){app.innerHTML='<aside><h2>AI事務局</h2><nav>'+allowed().map(p=>'<button class="'+(p===page?'active':'')+'" onclick="go(\''+p+'\')">'+p+'</button>').join('')+'</nav><footer><small>サンプルデータ専用</small><br>'+esc(session.org)+'<br>'+esc(session.role)+'</footer></aside><main><header><div><span class="muted">'+esc(session.org)+' / '+esc(session.role)+'</span><h1>'+page+'</h1></div><div class="toolbar"><span class="badge">デモ環境</span><button onclick="login()">法人・役割切替</button></div></header><div id="content"></div></main>';document.querySelector('#content').innerHTML=({ 'ホーム':home,'勤務シフト':shiftPage,'介護報酬請求':billingPage,'予算管理':budget,'利用実績':attendance,'請求前チェック':checks,'会議・議事録':meeting,'AIアシスタント':meeting,'共有資料':documents})[page]()}
 function tasks(){return get('tasks',[{title:'月次資料の確認',role:'事務局',due:'2026-12-21',status:'確認待ち'},{title:'業務実績の整理',role:session.org===orgs[0]?'経理担当':'請求担当',due:'2026-12-22',status:'進行中'}])}
 function home(){let ts=tasks().filter(t=>session.role==='管理者'||session.role==='事務局'||t.role===session.role);return '<h2>本日の業務</h2><div class="cards">'+card('担当業務',ts.length+' 件')+card('期限間近',ts.filter(t=>t.due<='2026-12-22'&&t.status!=='完了').length+' 件')+card('確認待ち',ts.filter(t=>t.status==='確認待ち').length+' 件')+card('新着のお知らせ','2 件')+'</div><section><h2>担当業務一覧</h2>'+table(['業務','担当','期限','進捗','共有先'],ts.map(t=>[esc(t.title),esc(t.role),esc(t.due),esc(t.status),esc(t.share||'法人内')]))+'</section><section><h2>3法人共通のお知らせ</h2><div class="notice">12月21日　3法人合同会議を開催します。</div><div class="notice">12月25日　月次業務資料の確認期限です。</div></section>'}
 function parseCSV(s){let rows=[],r=[],v='',q=false;for(let i=0;i<s.length;i++){let c=s[i];if(c==='"'){if(q&&s[i+1]==='"'){v+='"';i++}else q=!q}else if(c===','&&!q){r.push(v);v=''}else if(c==='\n'&&!q){r.push(v.replace(/\r$/,''));rows.push(r);r=[];v=''}else v+=c}if(v||r.length){r.push(v);rows.push(r)}if(q)throw Error('CSVの引用符を確認してください');return rows.filter(r=>r.some(Boolean))}
@@ -135,6 +135,139 @@ function shiftPage() {
     '<p class="muted">各セルで勤務区分を変更できます。入力内容はこのブラウザに保存されます。</p>' +
     '<div id="shift-grid" tabindex="0" role="region" aria-label="月間勤務シフト表">' +
     shiftGrid() + '</div></section>';
+}
+
+const billingTabs = ['ダッシュボード', '利用者別集計', '請求前チェック', '返戻・過誤台帳', '加算チェック'];
+const billingStatuses = ['未対応', '修正中', '再請求済み'];
+const billingServices = ['施設介護サービス', '短期入所生活介護'];
+const billingActuals = [24120, 22800, 19600, 25640, 20400, 23780, 21200, 18400].map((units, i) => ({
+  id: i + 1,
+  name: 'サンプル利用者' + String(i + 1).padStart(2, '0'),
+  service: billingServices[i < 6 ? 0 : 1],
+  units,
+  share: [1, 1, 2, 1, 3, 1, 2, 3][i]
+}));
+const billingDetails = billingActuals.filter(item => item.id !== 7).map(item => ({
+  ...item,
+  units: item.units + (item.id === 3 ? 240 : 0),
+  service: item.id === 8 ? billingServices[0] : item.service
+}));
+const billingCases = [
+  { id: 'returned-02', type: '返戻', user: 2, reason: '被保険者情報の記載に不一致', status: '未対応' },
+  { id: 'returned-05', type: '返戻', user: 5, reason: '算定単位の確認が必要', status: '修正中' },
+  { id: 'held-04', type: '保留', user: 4, reason: '給付管理票の提出状況を確認', status: '提出状況を確認中' },
+  { id: 'adjusted-06', type: '過誤', user: 6, reason: '確定後にサービス日数の誤りが判明', status: '取下げ手続き中' }
+];
+let billingTab = 0;
+
+function billingCalendar(now = new Date()) {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Tokyo', year: 'numeric', month: '2-digit', day: '2-digit'
+  }).formatToParts(now);
+  const { year, month, day } = Object.fromEntries(parts.map(part => [part.type, Number(part.value)]));
+  const label = offset => {
+    const date = new Date(Date.UTC(year, month - 1 + offset, 1));
+    return date.getUTCFullYear() + '年' + (date.getUTCMonth() + 1) + '月';
+  };
+  return { day, service: label(-1), claim: label(0), next: label(1) };
+}
+
+function billingPage() {
+  const screens = [billingDashboard, billingSummary, billingChecks, billingLedger, billingAdditions];
+  return '<p class="muted">サンプルデータ・デモ環境。金額と要件は操作例です。</p>' +
+    '<div class="toolbar billing-tabs" aria-label="介護報酬請求の画面">' +
+    billingTabs.map((title, i) => '<button aria-pressed="' + (i === billingTab) +
+      '" onclick="billingTab=' + i + ';render()">' + title + '</button>').join('') +
+    '</div>' + screens[billingTab]();
+}
+
+function billingDashboard() {
+  const calendar = billingCalendar();
+  const deadline = calendar.day < 10 ? 'あと' + (10 - calendar.day) + '日' :
+    calendar.day === 10 ? '本日締切' : '受付終了（次回 ' + calendar.next + '1〜10日）';
+  const steps = [
+    ['実績の確定', '完了', 'サービス提供実績を集計'],
+    ['明細の作成', '完了', '実績をもとに明細を作成'],
+    ['請求前チェック', '対応中', '請求漏れや単位の差を確認'],
+    ['伝送（1〜10日）', '未着手', '国保連へ請求データを伝送'],
+    ['審査結果の確認', '待ち', '形式・資格・給付上限などの審査結果を確認'],
+    ['返戻対応', '該当時', '理由を確認し、修正後に次の受付期間で再請求'],
+    ['入金確認', '待ち', '支払通知と入金額を突合']
+  ];
+  return '<section><h2>' + calendar.claim + 'の請求サイクル</h2><div class="cards">' +
+    card('サービス提供月', calendar.service) + card('伝送締切（日本時間）', calendar.claim + '10日') +
+    card('締切まで', deadline) + card('入金予定月の例', calendar.next) +
+    '</div><h3>サンプル進捗</h3><ol class="billing-steps">' + steps.map(([title, status, note]) =>
+      '<li><strong>' + title + '</strong> <span class="badge">' + status + '</span><div>' + note + '</div></li>'
+    ).join('') + '</ol><p class="muted">利用者負担分は施設から利用者へ別途請求・徴収します。</p></section>';
+}
+
+function billingSummary() {
+  const totals = [0, 0, 0];
+  const yen = value => money(value) + '円';
+  const rows = billingActuals.map(item => {
+    const amount = item.units * 10;
+    const copay = amount * item.share / 10;
+    totals[0] += item.units;
+    totals[1] += amount - copay;
+    totals[2] += copay;
+    return [item.name, item.service, money(item.units), yen(amount - copay), item.share + '割', yen(copay)];
+  });
+  rows.push(['<strong>合計</strong>', '—', money(totals[0]), yen(totals[1]), '—', yen(totals[2])]);
+  return '<section><h2>利用者別集計</h2><p class="muted">サービス実績から試算。デモでは1単位10円。利用者負担は施設が別途請求します。</p>' +
+    '<div class="billing-scroll">' + table(['利用者', 'サービス種類', '単位数', '給付費', '負担割合', '利用者負担'], rows) + '</div></section>';
+}
+
+function billingChecks() {
+  const details = new Map(billingDetails.map(item => [item.id, item]));
+  const missing = billingActuals.filter(item => !details.has(item.id));
+  const warnings = billingActuals.flatMap(item => {
+    const detail = details.get(item.id);
+    if (!detail) return [];
+    const differences = [];
+    if (item.units !== detail.units) differences.push('単位数：実績 ' + money(item.units) + '／明細 ' + money(detail.units));
+    if (item.service !== detail.service) differences.push('サービス種類：実績 ' + item.service + '／明細 ' + detail.service);
+    return differences.length ? [[item.name, differences.join('、')]] : [];
+  });
+  return '<section><h2>実績と請求明細の突合</h2><div class="cards">' +
+    card('突合一致', (billingActuals.length - missing.length - warnings.length) + '件') +
+    card('請求漏れ', missing.length + '件') + card('明細の要確認', warnings.length + '件') +
+    '</div><h3 class="warn">請求漏れ</h3><div class="billing-scroll">' +
+    table(['利用者', '実績サービス', '実績単位数'], missing.map(item => [item.name, item.service, money(item.units)])) +
+    '</div><h3 class="warn">内容の確認が要る明細</h3><div class="billing-scroll">' +
+    table(['利用者', '確認内容'], warnings) + '</div></section>';
+}
+
+function changeBillingStatus(id, value) {
+  if (billingStatuses.includes(value) && billingCases.some(item => item.id === id && item.type === '返戻')) {
+    set('billingCaseStatuses', { ...get('billingCaseStatuses', {}), [id]: value });
+  }
+}
+
+function billingLedger() {
+  const statuses = get('billingCaseStatuses', {});
+  const rows = billingCases.map(item => [
+    item.type, billingActuals[item.user - 1].name, item.reason,
+    item.type === '返戻' ? '<select aria-label="' + billingActuals[item.user - 1].name +
+      'の対応状況" onchange="changeBillingStatus(\'' + item.id + '\',this.value)">' +
+      options(billingStatuses, statuses[item.id] || item.status) + '</select>' : item.status,
+    item.type === '返戻' ? billingCalendar().next + '10日（例）' : '—'
+  ]);
+  return '<section><h2>返戻・保留・過誤の管理台帳</h2><p class="muted">返戻の対応状況はこのブラウザに保存されます。</p>' +
+    '<div class="billing-scroll">' + table(['区分', '利用者', '理由', '対応状況', '再請求期限'], rows) +
+    '</div></section>';
+}
+
+function billingAdditions() {
+  const rows = [
+    ['介護職員等処遇改善加算', '対象サービス・申請区分を確認済み', '賃金改善計画と職員への周知を確認済み', '賃金台帳の確認待ち', '届出済み'],
+    ['サービス提供体制強化加算', '対象サービスを確認済み', '資格保有者の割合を確認中', '資格証・職員名簿を確認済み', '準備中'],
+    ['夜勤職員配置加算', '対象施設を確認済み', '夜勤配置の実績を確認中', '勤務実績表の確認待ち', '未届出']
+  ];
+  return '<section><h2>加算の算定要件・届出チェック</h2>' +
+    '<p class="muted">確認項目の例です。対象サービスや加算区分によって実際の要件は異なります。</p>' +
+    '<div class="billing-scroll">' + table(['加算名', '対象・区分の確認', '体制・実績の確認', '根拠資料の確認', '届出状況'], rows) +
+    '</div></section>';
 }
 
 login();
