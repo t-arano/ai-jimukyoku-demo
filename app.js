@@ -4,7 +4,7 @@ const app=document.querySelector('#app'), esc=v=>String(v??'').replace(/[&<>"']/
 const read=(key,fallback)=>{try{return JSON.parse(localStorage.getItem(key))??fallback}catch{return fallback}};
 const write=(key,v)=>localStorage.setItem(key,JSON.stringify(v));
 let session=null,page='ホーム',month='2026-12',facility='すべて',account='すべて',draft=[],decisions=[],memo='',share='3法人合同会議の参加者';
-const key=k=>'nanatsuboshi:'+session.org+':'+k;
+const key=(k, org=session.org)=>'ai-jimukyoku:'+org+':'+k;
 const get=(k,d)=>read(key(k),d),set=(k,v)=>write(key(k),v);
 const money=n=>Number(n).toLocaleString('ja-JP');
 const options=(items,current)=>items.map(x=>'<option '+(x===current?'selected':'')+'>'+esc(x)+'</option>').join('');
@@ -39,7 +39,7 @@ function exportCSV(actual=false){let rows=actual?[['管理番号','記号','日�
 const sampleMemo='決定：12月の合同会議で月次資料を共有する。\nサンプル法人A：予算実績報告を準備する。期限 2026-12-21\nサンプル法人B：利用実績一覧を準備する。期限 2026-12-22\nサンプル法人C：請求前チェック結果を整理する。期限 2026-12-23';
 function meeting(){return '<section><h2>会議メモの整理</h2><p class="muted">会議メモから決定事項と担当業務の候補を抽出します。</p><textarea id="memo" oninput="memo=this.value">'+esc(memo)+'</textarea><div class="toolbar"><button onclick="memo=sampleMemo;render()">サンプルメモを入力</button><button class="primary" onclick="generate()">下書きを作成</button></div></section><section><h2>決定事項の下書き</h2>'+table(['決定事項'],decisions.map((d,i)=>['<input style="width:100%;max-width:none" value="'+esc(d)+'" onchange="decisions['+i+']=this.value">']))+'</section><section><h2>担当業務の候補</h2>'+table(['担当法人','準備する資料・内容','担当','期限'],draft.map((d,i)=>['<select onchange="draft['+i+'].org=this.value">'+options(orgs,d.org)+'</select>','<input value="'+esc(d.title)+'" onchange="draft['+i+'].title=this.value">','<select onchange="draft['+i+'].role=this.value">'+options(roles,d.role)+'</select>','<input type="date" value="'+esc(d.due)+'" onchange="draft['+i+'].due=this.value">']))+'<div class="toolbar">共有先 <select onchange="share=this.value">'+options(['3法人合同会議の参加者','担当法人内'],share)+'</select><button class="primary" onclick="registerTasks()" '+(!draft.length?'disabled':'')+'>担当業務に登録</button></div></section>'}
 function generate(){let lines=memo.split(/\n+/).map(s=>s.trim()).filter(Boolean);decisions=lines.filter(s=>/決定|合意|承認/.test(s));draft=lines.filter(s=>!decisions.includes(s)).map(s=>{let org=orgs.find(o=>s.includes(o))||session.org,date=s.match(/\d{4}-\d{2}-\d{2}/)?.[0]||'';return {org,title:s.replace(org,'').replace(/^[:：\s]+/,'').replace(/期限\s*\d{4}-\d{2}-\d{2}/,'').trim(),role:'事務局',due:date,status:'未着手'}});render()}
-function registerTasks(){if(draft.some(d=>!d.title.trim()||!d.due)){alert('業務内容と期限を入力してください');return}for(let d of draft){let k='nanatsuboshi:'+d.org+':tasks',base=read(k,[{title:'月次資料の確認',role:'事務局',due:'2026-12-21',status:'確認待ち'},{title:'業務実績の整理',role:d.org===orgs[0]?'経理担当':'請求担当',due:'2026-12-22',status:'進行中'}]);write(k,[...base,{...d,share}])}draft=[];go('ホーム');alert('担当業務を登録しました')}
+function registerTasks(){if(draft.some(d=>!d.title.trim()||!d.due)){alert('業務内容と期限を入力してください');return}for(let d of draft){let k=key('tasks',d.org),base=read(k,[{title:'月次資料の確認',role:'事務局',due:'2026-12-21',status:'確認待ち'},{title:'業務実績の整理',role:d.org===orgs[0]?'経理担当':'請求担当',due:'2026-12-22',status:'進行中'}]);write(k,[...base,{...d,share}])}draft=[];go('ホーム');alert('担当業務を登録しました')}
 function documents(){return '<section><h2>共有資料・ひな型</h2>'+table(['資料名','説明'],[['月次予算実績報告書','施設・勘定科目ごとの予算と実績の報告'],['利用実績一覧','月別の利用予定・出欠管理'],['請求前確認表','未入力・重複・必須項目の確認'],['合同会議議事録','決定事項と担当業務の整理']])+'</section>'}
 const shiftStaff = Array.from({ length: 10 }, (_, i) =>
   'サンプル職員' + String(i + 1).padStart(2, '0'));
@@ -61,25 +61,26 @@ function shiftKey() {
 }
 
 function shiftSchedule(dates) {
-  return get(shiftKey(), shiftStaff.map(() => dates.map(() => '未設定')));
+  return get(shiftKey(), null) ?? sampleShifts(dates);
 }
 
-function autoCreateShifts() {
-  const dates = shiftDates();
-  if (shiftSchedule(dates).some(row => row.some(value => value !== '未設定')) &&
-      !confirm('この月のシフトを自動作成した内容で置き換えますか？')) return;
-
+function sampleShifts(dates) {
   // Five pairs rotate continuously, including across month boundaries.
   const rotation = [
     ['夜勤', '夜勤'], ['休み', '休み'], ['早番', '遅番'],
     ['日勤', '日勤'], ['休み', '休み']
   ];
-  const schedule = shiftStaff.map((_, worker) => dates.map(date => {
+  return shiftStaff.map((_, worker) => dates.map(date => {
     const days = Math.floor(date.getTime() / 86400000);
     const slot = ((days + Math.floor(worker / 2)) % 5 + 5) % 5;
     return rotation[slot][worker % 2];
   }));
-  set(shiftKey(), schedule);
+}
+
+function autoCreateShifts() {
+  if (get(shiftKey(), null) &&
+      !confirm('この月のシフトを自動作成した内容で置き換えますか？')) return;
+  set(shiftKey(), sampleShifts(shiftDates()));
   refreshShiftGrid();
 }
 
